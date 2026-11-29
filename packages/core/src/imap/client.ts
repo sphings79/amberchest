@@ -2,6 +2,7 @@ import { ImapFlow } from 'imapflow';
 import type { Account, RemoteFolder } from '../types.js';
 import { sleep } from '../util/concurrency.js';
 import { messageFingerprint } from '../util/hash.js';
+import { logger } from '../util/logger.js';
 
 export interface ImapConnectionOptions {
   host: string;
@@ -33,7 +34,7 @@ export function connectionOptionsFromAccount(account: Account): ImapConnectionOp
  * \Seen flag stays untouched.
  */
 export function createClient(options: ImapConnectionOptions): ImapFlow {
-  return new ImapFlow({
+  const client = new ImapFlow({
     host: options.host,
     port: options.port,
     secure: options.security === 'tls',
@@ -52,6 +53,14 @@ export function createClient(options: ImapConnectionOptions): ImapFlow {
     socketTimeout: 15 * 60_000,
     clientInfo: { name: 'AmberChest', vendor: 'sphings79' },
   });
+  // An 'error' event nobody listens to ends the whole process. The commands in
+  // flight are rejected by the library, so logging is all that is left to do.
+  client.on('error', (error: Error) => {
+    logger.warn(`Connection to ${options.host} failed: ${describeImapError(error)}`, {
+      ...(error.stack ? { detail: error.stack } : {}),
+    });
+  });
+  return client;
 }
 
 export async function withConnection<T>(
@@ -59,7 +68,13 @@ export async function withConnection<T>(
   fn: (client: ImapFlow) => Promise<T>,
 ): Promise<T> {
   const client = createClient(options);
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (error) {
+    // A refused login leaves the socket open; nobody else would close it.
+    client.close();
+    throw error;
+  }
   try {
     return await fn(client);
   } finally {
