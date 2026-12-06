@@ -18,7 +18,7 @@ const PAGE_SIZE = 50;
  */
 export function Discarded(): ReactNode {
   const { t, i18n } = useTranslation();
-  const { accounts, server } = useApp();
+  const { accounts, refreshAccounts, server } = useApp();
   const isViewer = server?.role === 'viewer';
 
   const [accountId, setAccountId] = useState('');
@@ -62,6 +62,7 @@ export function Discarded(): ReactNode {
     try {
       await api.undiscardMessage(row.account_id, row.id);
       await load(0);
+      void refreshAccounts();
     } catch (cause) {
       setError((cause as Error).message);
     }
@@ -72,6 +73,7 @@ export function Discarded(): ReactNode {
     try {
       await api.undiscardAll(accountId, folder || undefined);
       await load(0);
+      void refreshAccounts();
     } catch (cause) {
       setError((cause as Error).message);
     }
@@ -247,6 +249,7 @@ export function Discarded(): ReactNode {
             setBulk(null);
             selection.clear();
             void load(0);
+            void refreshAccounts();
           }}
         />
       )}

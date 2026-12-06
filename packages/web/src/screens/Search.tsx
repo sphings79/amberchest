@@ -53,7 +53,7 @@ function Snippet({ html }: { html: string }): ReactNode {
 
 export function Search(): ReactNode {
   const { t, i18n } = useTranslation();
-  const { accounts, indexProgress, server } = useApp();
+  const { accounts, indexProgress, refreshAccounts, server } = useApp();
   const isViewer = server?.role === 'viewer';
 
   const [query, setQuery] = useState('');
@@ -382,6 +382,7 @@ export function Search(): ReactNode {
             setNotice(summary);
             selection.clear();
             void run(0);
+            void refreshAccounts();
           }}
         />
       )}

@@ -87,7 +87,7 @@ function buildTree(folders: LocalFolder[]): TreeNode[] {
  */
 export function Browser(): ReactNode {
   const { t, i18n } = useTranslation();
-  const { accounts, server } = useApp();
+  const { accounts, refreshAccounts, server } = useApp();
   const isViewer = server?.role === 'viewer';
 
   const [folders, setFolders] = useState<Record<string, LocalFolder[]>>({});
@@ -252,6 +252,8 @@ export function Browser(): ReactNode {
                   : t('menu.discarded'),
               );
               void loadMessages(0);
+              void loadFolders();
+              void refreshAccounts();
             })
             .catch((cause: Error) => setNotice(cause.message));
         },
@@ -619,6 +621,7 @@ export function Browser(): ReactNode {
             selection.clear();
             void loadMessages(0);
             void loadFolders();
+            void refreshAccounts();
           }}
         />
       )}
@@ -634,6 +637,7 @@ export function Browser(): ReactNode {
             setNotice(summary);
             setActive(null);
             void loadFolders();
+            void refreshAccounts();
           }}
         />
       )}
