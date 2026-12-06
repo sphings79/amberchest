@@ -96,11 +96,48 @@ interface Row {
  * screen can be used to browse a folder.
  */
 export function searchMessages(db: ArchiveDatabase, options: SearchOptions): SearchResult {
-  const { match, where, params } = buildFilters(options);
-  const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
+  const limit = Math.min(Math.max(options.limit ?? 50, 1), MAX_PAGE_SIZE);
   const offset = Math.max(options.offset ?? 0, 0);
+  return searchPage(db, options, limit, offset, true);
+}
 
+/** The most hits one call of `searchMessages` returns, whatever was asked for. */
+const MAX_PAGE_SIZE = 500;
+
+/**
+ * Every message a search matches, read page by page.
+ *
+ * For the jobs that act on a whole selection (restore, export) and must not
+ * stop at the page limit of `searchMessages`: a `limit` there is silently
+ * cut to 500, and a job that asked for more got 500 and never knew. `limit`
+ * and `offset` of the options are ignored; `max` is the ceiling, if any.
+ */
+export function searchAllMessages(
+  db: ArchiveDatabase,
+  options: SearchOptions,
+  max = Number.POSITIVE_INFINITY,
+): SearchHit[] {
+  const hits: SearchHit[] = [];
+  while (hits.length < max) {
+    const page = searchPage(db, options, Math.min(MAX_PAGE_SIZE, max - hits.length), hits.length, false);
+    hits.push(...page.hits);
+    if (page.hits.length === 0) break;
+  }
+  return hits;
+}
+
+/** One page of hits; `total` is only counted when asked for, it costs a second query. */
+function searchPage(
+  db: ArchiveDatabase,
+  options: SearchOptions,
+  limit: number,
+  offset: number,
+  withTotal: boolean,
+): SearchResult {
+  const { match, where, params } = buildFilters(options);
   const handle = db.handle;
+  const countOf = (sql: string, ...args: unknown[]): number =>
+    withTotal ? (handle.prepare(sql).get(...args) as { total: number }).total : 0;
 
   if (match) {
     const sql = `
@@ -123,8 +160,7 @@ export function searchMessages(db: ArchiveDatabase, options: SearchOptions): Sea
        WHERE message_fts MATCH ? AND ${where.join(' AND ')}`;
 
     const rows = handle.prepare(sql).all(match, ...params, limit, offset) as Row[];
-    const { total } = handle.prepare(countSql).get(match, ...params) as { total: number };
-    return { hits: rows.map(toHit), total, textSearch: true };
+    return { hits: rows.map(toHit), total: countOf(countSql, match, ...params), textSearch: true };
   }
 
   const sql = `
@@ -145,8 +181,7 @@ export function searchMessages(db: ArchiveDatabase, options: SearchOptions): Sea
      WHERE ${where.join(' AND ')}`;
 
   const rows = handle.prepare(sql).all(...params, limit, offset) as Row[];
-  const { total } = handle.prepare(countSql).get(...params) as { total: number };
-  return { hits: rows.map(toHit), total, textSearch: false };
+  return { hits: rows.map(toHit), total: countOf(countSql, ...params), textSearch: false };
 }
 
 /**
@@ -264,6 +299,11 @@ export function searchMessageRefs(
 
 /** SQL ordering for the chosen sort; relevance only exists with a text query. */
 function orderFor(sort: SearchSort, textSearch: boolean): string {
+  // The id breaks ties, so the pages of one search never overlap or skip.
+  return `${orderBy(sort, textSearch)}, m.id`;
+}
+
+function orderBy(sort: SearchSort, textSearch: boolean): string {
   switch (sort) {
     case 'date-asc':
       return 'm.internal_date ASC';

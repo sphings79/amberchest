@@ -4,7 +4,7 @@ import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ArchiveDatabase } from '../db/database.js';
 import { loadMessage, loadMessageSource } from '../search/message.js';
-import { searchMessages, type SearchOptions } from '../search/search.js';
+import { searchAllMessages, type SearchOptions } from '../search/search.js';
 import type { Account } from '../types.js';
 import { logger } from '../util/logger.js';
 import { sanitizeSegment } from '../util/paths.js';
@@ -120,11 +120,7 @@ export class BundleEngine extends EventEmitter {
     this.emitProgress('collecting');
 
     try {
-      const hits = searchMessages(this.options.db, {
-        ...this.selection,
-        limit: MAX_BUNDLE_MESSAGES,
-        offset: 0,
-      }).hits;
+      const hits = searchAllMessages(this.options.db, this.selection, MAX_BUNDLE_MESSAGES);
 
       this.stats.messagesTotal = hits.length;
       this.emitProgress('writing');

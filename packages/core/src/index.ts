@@ -50,6 +50,7 @@ export { extractAttachments, extensionOf, type ExtractedAttachment } from './att
 export { SearchIndexEngine, IndexCancelledError, type IndexProgress, type IndexStats } from './search/indexer.js';
 export { SearchIndexManager } from './search/manager.js';
 export {
+  searchAllMessages,
   searchMessages,
   searchMessageRefs,
   type MessageRef,

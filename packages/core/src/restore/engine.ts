@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { ImapFlow } from 'imapflow';
 import { describeImapError, withConnection, type ImapConnectionOptions } from '../imap/client.js';
 import { loadMessageSource } from '../search/message.js';
-import { searchMessages, type SearchOptions } from '../search/search.js';
+import { searchAllMessages, type SearchOptions } from '../search/search.js';
 import type { ArchiveDatabase } from '../db/database.js';
 import type { Account } from '../types.js';
 import { logger } from '../util/logger.js';
@@ -146,12 +146,10 @@ export class RestoreEngine extends EventEmitter {
     this.emitProgress('preparing');
 
     const active = this.options.mappings.filter((mapping) => mapping.target.trim() !== '');
-    const hits = searchMessages(this.options.db, {
+    const hits = searchAllMessages(this.options.db, {
       ...this.options.selection,
       accountId: this.options.sourceAccount.id,
-      limit: 100_000,
-      offset: 0,
-    }).hits;
+    });
 
     const wanted = new Set(active.map((mapping) => mapping.source));
     const selected = hits.filter((hit) => wanted.has(hit.folderPath));
