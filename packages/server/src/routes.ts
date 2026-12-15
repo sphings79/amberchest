@@ -5,6 +5,7 @@ import {
   appSettingsSchema,
   attachmentSettingsSchema,
   describeImapError,
+  escapeHtml,
   imapErrorCode,
   keepUnsentSecrets,
   logger,
@@ -946,13 +947,18 @@ export async function registerRoutes(server: FastifyInstance, options: RouteOpti
   server.get('/api/oauth/callback', async (request, reply) => {
     const query = request.query as { code?: string; state?: string; error?: string };
     const done = (title: string, message: string): void => {
-      void reply.type('text/html').send(
-        `<!doctype html><meta charset="utf-8"><title>${title}</title>` +
-          '<style>body{font-family:system-ui,sans-serif;background:#0d0f14;color:#e8eaf0;' +
-          'display:grid;place-items:center;height:100vh;margin:0}div{max-width:32rem;text-align:center}' +
-          'h1{font-size:1.25rem}p{color:#9aa2b5}</style>' +
-          `<div><h1>${title}</h1><p>${message}</p></div>`,
-      );
+      const safeTitle = escapeHtml(title);
+      const safeMessage = escapeHtml(message);
+      void reply
+        .type('text/html; charset=utf-8')
+        .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
+        .send(
+          `<!doctype html><meta charset="utf-8"><title>${safeTitle}</title>` +
+            '<style>body{font-family:system-ui,sans-serif;background:#0d0f14;color:#e8eaf0;' +
+            'display:grid;place-items:center;height:100vh;margin:0}div{max-width:32rem;text-align:center}' +
+            'h1{font-size:1.25rem}p{color:#9aa2b5}</style>' +
+            `<div><h1>${safeTitle}</h1><p>${safeMessage}</p></div>`,
+        );
     };
 
     if (query.error) return done('Not connected', `The provider answered: ${query.error}`);

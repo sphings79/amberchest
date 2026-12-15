@@ -61,12 +61,25 @@ export const chromiumPdfRenderer: PdfRenderer = async (html) => {
         '--disable-gpu',
         '--no-sandbox',
         // The message must not be able to reach the network while printing.
+        // The CSP in the document is the main guard; this is the second layer.
+        // Loopback skips a proxy by default, so it has to be listed explicitly.
         '--disable-remote-fonts',
+        '--proxy-server=http://0.0.0.0:1',
+        '--proxy-bypass-list=<-loopback>',
         '--no-pdf-header-footer',
         `--print-to-pdf=${pdfPath}`,
         `file://${htmlPath}`,
       ],
-      { timeout: 60_000 },
+      {
+        timeout: 60_000,
+        // Do not hand the server's secrets (master password, UI password) to Chromium.
+        env: {
+          PATH: process.env.PATH ?? '/usr/bin:/bin',
+          HOME: dir,
+          TMPDIR: dir,
+          LANG: process.env.LANG ?? 'C.UTF-8',
+        },
+      },
     );
     return await readFile(pdfPath);
   } finally {
@@ -74,7 +87,7 @@ export const chromiumPdfRenderer: PdfRenderer = async (html) => {
   }
 };
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -85,8 +98,9 @@ function escapeHtml(value: string): string {
 /**
  * Builds the printable document of one message.
  *
- * Remote references are stripped, so printing never phones home; embedded
- * images are already data URIs by the time the message reaches here.
+ * A CSP forbids scripts and any network access; the stripping below only
+ * keeps the printout tidy. Embedded images are already data URIs by the time
+ * the message reaches here.
  */
 export function messageToPrintableHtml(message: MessageContent, locale = 'de-DE'): string {
   const header = [
@@ -116,8 +130,10 @@ export function messageToPrintableHtml(message: MessageContent, locale = 'de-DE'
         .replace(/\s(src|background)\s*=\s*["']https?:\/\/[^"']*["']/gi, '')
     : `<pre>${escapeHtml(message.text ?? '')}</pre>`;
 
+  // First in <head>; a mail cannot loosen it, because policies only add up.
   return `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
 <title>${escapeHtml(message.subject ?? 'Nachricht')}</title>
 <style>
   @page { margin: 18mm 16mm; }

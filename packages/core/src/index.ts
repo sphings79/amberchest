@@ -102,6 +102,7 @@ export { ZipWriter } from './export/zip.js';
 export {
   chromiumPdfRenderer,
   isPdfAvailable,
+  escapeHtml,
   messageToPrintableHtml,
   type PdfRenderer,
 } from './export/pdf.js';
